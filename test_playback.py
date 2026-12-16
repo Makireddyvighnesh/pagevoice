@@ -1,5 +1,6 @@
 import unittest
-from unittest.mock import Mock
+import weakref
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -12,6 +13,56 @@ class Finished(Exception):
 
 
 class AudioTests(unittest.TestCase):
+    def test_idle_unloads_and_reloads_at_five_minutes(self):
+        audio = Playback([Passage("One."), Passage("Two.")])
+        audio.seek(0, "amy", 1)
+        sessions = []
+        now = 10
+
+        class Session:
+            pass
+
+        def load(name):
+            session = Session()
+            sessions.append(weakref.ref(session))
+            return session
+
+        def generate(session, text, speed):
+            audio.paused = True
+            return np.ones(200, dtype="float32"), 1000
+
+        def wait(seconds=None):
+            nonlocal now
+            if len(sessions) == 2:
+                raise Finished
+            if seconds is not None:
+                self.assertIsNotNone(sessions[0]())
+                self.assertEqual(seconds, 300 if now == 10 else 1)
+                now += 299 if now == 10 else 1
+            else:
+                self.assertEqual(now, 310)
+                self.assertIsNone(sessions[0]())
+                self.assertTrue(audio.sleeping)
+                audio.paused = False
+
+        with (
+            patch("playback.time.monotonic", lambda: now),
+            patch("playback.engine.fast_engine", load),
+            patch("playback.engine.fast_speak", generate),
+            patch.object(audio._awake, "wait", wait),
+        ):
+            with self.assertRaises(Finished):
+                audio.produce()
+        self.assertEqual(len(sessions), 2)
+        self.assertEqual([audio.current.audio.get_nowait()[0] for _ in range(2)], [0, 1])
+
+    def test_only_long_silent_gaps_shortened(self):
+        signal = np.r_[np.ones(100), np.zeros(200), np.ones(100), np.zeros(600), np.ones(100)]
+        result = pace(signal, 1000, 0.24)
+        np.testing.assert_array_equal(result[:400], signal[:400])
+        self.assertEqual(np.count_nonzero(result), 300)
+        self.assertEqual(np.flatnonzero(result)[-1], 779)
+
     def test_preserve_soft_start_and_tail(self):
         signal = np.array([0.0002, 0.015, 0.8, 0.001, 0.0001], dtype=np.float32)
         result = pace(np.pad(signal, (800, 800)), 1000, 0.28)

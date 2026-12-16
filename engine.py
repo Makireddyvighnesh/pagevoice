@@ -1,6 +1,7 @@
 from pathlib import Path
 
 MODELS = Path(__file__).resolve().parent / "models"
+PIPER_MODELS = {"fast": "lessac", "amy": "amy"}
 BLENDS = {
     "narrator": {"af_heart": 0.45, "af_bella": 0.35, "af_nicole": 0.20},
     "story": {"am_michael": 0.55, "am_fenrir": 0.35, "am_onyx": 0.10},
@@ -16,18 +17,23 @@ VOICES = {
 }
 
 
-def load_engine(threads=3):
+def session(filename, threads):
     import onnxruntime as ort
-    from kokoro_onnx import Kokoro
 
     options = ort.SessionOptions()
     options.intra_op_num_threads = threads
     options.inter_op_num_threads = 1
+    # Sentence lengths vary. Don't hold on to the largest activation buffers.
+    options.enable_cpu_mem_arena = False
+    options.enable_mem_pattern = False
     options.add_session_config_entry("session.intra_op.allow_spinning", "0")
-    session = ort.InferenceSession(
-        str(MODELS / "kokoro.onnx"), options, providers=["CPUExecutionProvider"]
-    )
-    return Kokoro.from_session(session, str(MODELS / "voices.bin"))
+    return ort.InferenceSession(str(MODELS / filename), options, providers=["CPUExecutionProvider"])
+
+
+def load_engine(threads=3):
+    from kokoro_onnx import Kokoro
+
+    return Kokoro.from_session(session("kokoro.onnx", threads), str(MODELS / "voices.bin"))
 
 
 def speak(engine, text, voice, speed):
@@ -44,33 +50,28 @@ def speak(engine, text, voice, speed):
     )
 
 
-def fast_engine():
+def fast_engine(name="lessac"):
     import json
 
-    import onnxruntime as ort
     from piper_tts import PiperVoice
     from piper_tts.config import PiperConfig
 
-    options = ort.SessionOptions()
-    options.intra_op_num_threads = 2
-    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
-    session = ort.InferenceSession(
-        str(MODELS / "lessac.onnx"), options, providers=["CPUExecutionProvider"]
-    )
-    config = json.loads((MODELS / "lessac.onnx.json").read_text(encoding="utf8"))
-    return PiperVoice(session, PiperConfig.from_dict(config))
+    config = json.loads((MODELS / f"{name}.onnx.json").read_text(encoding="utf8"))
+    return PiperVoice(session(f"{name}.onnx", 3), PiperConfig.from_dict(config))
 
 
 def fast_speak(engine, text, speed):
     import numpy as np
     from piper_tts import SynthesisConfig
 
-    config = SynthesisConfig(length_scale=1 / speed)
+    config = SynthesisConfig(length_scale=1 / speed, noise_scale=0.52, noise_w_scale=0.36)
     rate = engine.config.sample_rate
     parts = []
     for sentence in engine.synthesize(text, config):
-        parts.extend([sentence.audio_float_array, np.zeros(int(rate * 0.19), dtype="float32")])
-    return np.concatenate(parts) if parts else np.zeros(100, dtype="float32"), rate
+        parts.append(sentence.audio_float_array)
+    if not parts:
+        raise ValueError("This passage contains no pronounceable words.")
+    return (parts[0] if len(parts) == 1 else np.concatenate(parts)), rate
 
 
 if __name__ == "__main__":

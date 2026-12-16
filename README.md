@@ -31,9 +31,11 @@ Search for Pagevoice in Start and open it. Hover over its information icon in th
 
 ### Voices
 
-Narrator and Story are two US English blends of the existing Kokoro voices. Narrator is the default on a new install. Try Emma or George for British English. Choose Lessac / Fast US when the CPU is busy or playback has gaps. The reader uses ONNX Runtime CPU inference with three threads for INT8 [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) and two for [Piper Lessac medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium). It buffers up to two upcoming passages and disables idle thread spinning. Voice preferences live in %LOCALAPPDATA%\Pagevoice\settings.json.
+[Amy](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/amy/medium) is the default US English voice. It runs locally with Piper. Run the installer again after updating an older checkout to download Amy. Previous choices remain available, including [Lessac](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium) and the [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) voices. Narrator and Story are Kokoro blends. Try Emma or George for British English. Voice preferences live in %LOCALAPPDATA%\Pagevoice\settings.json.
 
-Playback opens a continuous audio stream and sends 600 ms of silence before the first words to give Bluetooth headphones time to wake. Paragraphs get a longer pause than sentences. Switching between Kokoro and Piper reopens the stream because their sample rates differ.
+The reader loads one voice model on demand, uses three CPU threads for inference and buffers at most two upcoming passages. Audio output warms up while the model loads. Paragraphs have a longer pause than sentences. Selection mode joins wrapped prose and removes duplicated math renderings when it can identify them.
+
+After five seconds paused, Pagevoice closes the sound device. After **five minutes paused**, it releases the model and displays Sleeping. Resume continues from the same audio position. The transcript and a small amount of buffered speech remain in memory. Stop or reaching the end closes the player immediately. Playing a long article never triggers the idle timer.
 
 Kokoro weights and voices come from [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0). Models and dependencies retain their own licenses. Running the virtual environment's python.exe with engine.py benchmarks Kokoro and creates short local WAV samples.
 

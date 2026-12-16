@@ -13,8 +13,8 @@ class Passage:
     @property
     def pause(self):
         if self.paragraph_end:
-            return 0.46
-        return 0.28 if self.text.rstrip("”’\"')").endswith((".", "!", "?")) else 0.10
+            return 0.38
+        return 0.24 if self.text.rstrip("”’\"')").endswith((".", "!", "?")) else 0.10
 
 
 BOUNDARY = re.compile(r"""(?<=[.!?])["'”’)]*\s+""")

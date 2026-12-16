@@ -3,8 +3,6 @@
 import re
 from dataclasses import dataclass
 
-from bs4 import BeautifulSoup, Comment, NavigableString, Tag
-
 OMIT = """
 head, nav, aside, footer, script, style, noscript, button, form, input, label,
 figure, figcaption, svg, canvas, video, audio, iframe, picture, table, pre,
@@ -56,6 +54,8 @@ def compact(text):
 
 def math_text(tag):
     """Keep one accessible rendering, including exponents lost by get_text()."""
+    from bs4 import Tag
+
     parts = [math_text(child) for child in tag.children if isinstance(child, Tag)]
     if not parts:
         return tag.get_text(strip=True)
@@ -106,6 +106,8 @@ def prose_root(soup):
 
 def blocks(parent):
     """Yield direct prose before and after nested blocks in document order."""
+    from bs4 import Comment, NavigableString
+
     buffer = []
     for child in parent.children:
         if isinstance(child, Comment):
@@ -123,11 +125,80 @@ def blocks(parent):
         yield parent, compact("".join(buffer))
 
 
+# Browsers can copy both the accessible magnitude and the signed visual value.
+# Restrict the repair to an isolated number followed by its signed rendering.
+MATH_ECHO = re.compile(
+    r"(?m)^[ \t]*(?:[−-]\s*)?(?P<value>\d+(?:\.\d+)?)[ \t]*\n"
+    r"[ \t]*(?P<sign>[−-])[ \t]*(?P=value)(?=[,;:!?]|\.(?!\d)|\s|$)"
+)
+
+
+def repair_math_echo(match):
+    # Keep signed pairs in numeric lists. Only repair a break inside prose.
+    source = match.string
+    before = source[source.rfind("\n", 0, max(0, match.start() - 1)) + 1 : match.start()].strip()
+    if not re.search(r"[a-zA-Z]$", before):
+        return match[0]
+    return match["sign"] + match["value"]
+
+
+def selected_paragraphs(html, text):
+    """Keep intentional selections, including captions. Never read surrounding HTML."""
+    if html and b"<math" in html:
+        start = re.search(rb"StartFragment:(\d+)", html[:1024])
+        end = re.search(rb"EndFragment:(\d+)", html[:1024])
+        if start and end and 0 <= int(start[1]) < int(end[1]) <= len(html):
+            from bs4 import BeautifulSoup
+
+            fragment = html[int(start[1]) : int(end[1])].decode("utf-8", "replace")
+            soup = BeautifulSoup(fragment, "html.parser")
+            if soup.find("math"):
+                for node in soup.select("annotation, annotation-xml, .katex-html, script, style"):
+                    node.decompose()
+                for node in soup.find_all("math"):
+                    node.replace_with(math_text(node))
+                cleaned = "\n".join(
+                    re.sub(r" +(?=[.,!?;:])", "", line) for _, line in blocks(soup) if line
+                )
+                # Some editors mark the entire document as the fragment.
+                # Use it only if all the surrounding prose matches the selection.
+                if (
+                    cleaned
+                    and re.findall(r"[a-zA-Z]+", cleaned) == re.findall(r"[a-zA-Z]+", text)
+                    and len(re.findall(r"\d", cleaned)) <= len(re.findall(r"\d", text))
+                ):
+                    text = cleaned
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = MATH_ECHO.sub(repair_math_echo, text)
+    lines = []
+    for line in text.split("\n"):
+        part = compact(line)
+        if not part:
+            lines.append("")
+        elif (
+            lines
+            and lines[-1]
+            and (
+                re.match(r"^[,;:!?]", part)
+                or (
+                    not re.search(r"""[.!?:;”'"]$""", lines[-1])
+                    and (part[0].islower() or re.match(r"^[−-]?\d", part))
+                    and not re.fullmatch(r"[−-]?\d+(?:\.\d+)?", lines[-1])
+                )
+            )
+        ):
+            lines[-1] += ("" if part[0] in ",;:!?" else " ") + part
+        else:
+            lines.append(part)
+    return [Paragraph(line) for line in lines if line]
+
+
 def paragraphs(html, text, *, selection=False):
     if selection:
-        return [Paragraph(compact(line)) for line in text.splitlines() if line.strip()]
+        return selected_paragraphs(html, text)
     if not html:
         return plain_article(text)
+    from bs4 import BeautifulSoup
 
     # CF_HTML byte offsets refer to UTF-8. Keep the HTML context around the
     # fragment, since the first paragraph can start outside StartFragment.

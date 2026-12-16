@@ -77,9 +77,7 @@ def capture(page, expected=None):
         if not clip.IsClipboardFormatAvailable(TEXT):
             raise RuntimeError("No readable text. Try a text selection.")
         text = clip.GetClipboardData(TEXT)
-        html = (
-            clip.GetClipboardData(HTML) if page and clip.IsClipboardFormatAvailable(HTML) else None
-        )
+        html = clip.GetClipboardData(HTML) if clip.IsClipboardFormatAvailable(HTML) else None
         if saved or was_empty:
             clip.EmptyClipboard()
             for fmt, value in saved.items():

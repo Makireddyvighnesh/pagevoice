@@ -21,7 +21,7 @@ from playback import Playback
 
 TITLE = "Pagevoice  |  Local reader"
 PREFS = Path(os.environ["LOCALAPPDATA"]) / "Pagevoice" / "settings.json"
-VOICES = {**VOICES, "Lessac  /  Fast US": "fast"}
+VOICES = {"Amy  /  US": "amy", **VOICES, "Lessac  /  Fast US": "fast"}
 RATES = ("0.8", "0.9", "1.0", "1.1", "1.2", "1.35", "1.5")
 BG, SURFACE, INK, MINT, FAINT = "#102526", "#1b3636", "#f2f3ea", "#9ce5c4", "#b0c5bf"
 
@@ -88,10 +88,11 @@ class Player:
         self.hint.pack(side="bottom", pady=(10, 0))
         self.controls()
         self.label(root, "Click a passage to play from there.").pack(side="bottom", pady=(6, 0))
-        self.transcript()
-        self.seek(0)
+        self.audio.seek(0, VOICES[self.voice.get()], float(self.speed.get()))
         threading.Thread(target=hotkeys, args=(self.audio.events,), daemon=True).start()
         self.audio.start()
+        self.transcript()
+        self.display(0, "Preparing")
         self.poll()
 
     def row(self, side="top", pady=0):
@@ -190,6 +191,9 @@ class Player:
         self.display(index, "Preparing")
 
     def change_voice(self, event):
+        if self.state == "Voice failed":
+            self.audio.paused = False
+            self.pause.config(text="Pause")
         self.seek(self.index)
         try:
             PREFS.parent.mkdir(exist_ok=True)
@@ -199,7 +203,7 @@ class Player:
 
     def display(self, index, state):
         self.index, self.state = index, state
-        status = "Paused" if self.audio.paused else state
+        status = "Sleeping" if self.audio.sleeping else "Paused" if self.audio.paused else state
         self.status.config(text=f"{status}    /    {index+1} of {len(self.lines)}")
         self.progress["value"] = index + 1
         row = index + 1
@@ -211,6 +215,8 @@ class Player:
             self.menu.current(sum(i <= index for i in self.sections) - 1)
 
     def toggle(self):
+        if self.state == "Voice failed":
+            self.seek(self.index)
         self.audio.paused = not self.audio.paused
         self.pause.config(text="Resume" if self.audio.paused else "Pause")
         self.display(self.index, self.state)
@@ -220,6 +226,8 @@ class Player:
         os._exit(0)
 
     def poll(self):
+        if self.audio.sleeping and not self.status.cget("text").startswith("Sleeping"):
+            self.display(self.index, self.state)
         while not self.audio.events.empty():
             kind, reading, data = self.audio.events.get()
             if reading is not None and reading is not self.audio.current:
@@ -232,6 +240,7 @@ class Player:
                 messagebox.showerror("Playback failed", data)
                 self.stop()
             elif kind == "error":
+                self.pause.config(text="Resume")
                 self.display(data[0], "Voice failed")
                 messagebox.showerror("Try another voice or passage", data[1])
             elif kind == "position":
