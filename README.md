@@ -1,0 +1,42 @@
+﻿# Pagevoice
+
+An offline English reader for Windows. Click inside an article, then press **Ctrl + Alt + G**. Wait for the player to appear before changing tabs. After capture you can switch tabs, close the article, or minimize the player.
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl + Alt + G | Select all and read the focused page or document |
+| Ctrl + Alt + R | Read only the highlighted text |
+| Ctrl + Alt + P | Pause or resume during playback |
+| Ctrl + Alt + K | Stop and unload the reader |
+
+Use Back and Next to navigate passages. Changing speed or voice restarts the current passage. A new reading replaces the previous one. The player closes at the end.
+
+### Install
+
+On 64-bit Windows with Python 3.11 (including Tk and the py launcher), clone or extract the repository to a permanent folder. Run this from that folder in PowerShell.
+
+~~~powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+~~~
+
+Installation downloads dependencies and verifies the model downloads with SHA-256. It builds a small .NET Framework shortcut listener, starts it and adds a per-user Startup shortcut. Only the listener runs at sign-in. It uses RegisterHotKey for two combinations and passes the active window handle to the reader. No browser extension, server or API key is required.
+
+### Voices
+
+Start with Heart for US English narration. Try Emma or George for British English. Choose Lessac / Fast US when the CPU is busy or playback has gaps. The reader uses ONNX Runtime CPU inference with three threads for INT8 [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) and two for [Piper Lessac medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium). It buffers up to two upcoming passages and disables idle thread spinning. Voice preferences live in %LOCALAPPDATA%\Pagevoice\settings.json.
+
+Kokoro weights and voices come from [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0). Models and dependencies retain their own licenses. Running the virtual environment's python.exe with engine.py benchmarks Kokoro and creates short local WAV samples.
+
+### Capture and privacy
+
+The reader uses Ctrl+A for whole pages, then Ctrl+C, or just Ctrl+C for selections. Click the article body first. Text fields, embedded frames and PDF viewers may only expose their focused content. Copied HTML is filtered for article text when available. Some sites include menus or block copying. Scanned documents need OCR first. Whole-page capture leaves the text selected.
+
+Speech runs locally. Pagevoice does not save document text or upload it. Windows clipboard history, sync and other clipboard managers may retain copied text. The reader tries to restore prior text, HTML, RTF and common images. Other formats may be lost. Avoid copying sensitive content. Shortcuts may conflict with other software.
+
+### Remove
+
+Stop playback. End Pagevoice.exe in Task Manager and delete Pagevoice.lnk from shell:startup. Delete the installation folder and optionally %LOCALAPPDATA%\Pagevoice. To restart the listener manually, open Pagevoice.exe.
+
+### Tests
+
+Run .venv\Scripts\python.exe -m unittest -v from the project directory. For a playback check, open a long article, start reading, switch tabs, pause, resume and stop. Repeat with a single highlighted paragraph.

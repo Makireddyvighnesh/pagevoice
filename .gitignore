@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+models/
+*.exe
+*.wav
+local_*
+debug.txt
