@@ -1,224 +1,264 @@
+"""Pagevoice's Windows entry point and local player."""
+
 import ctypes
-from ctypes import wintypes
 import json
 import os
-from pathlib import Path
-import queue
 import sys
 import threading
 import time
 import tkinter as tk
-from tkinter import ttk, messagebox
+from ctypes import wintypes
+from pathlib import Path
+from tkinter import messagebox, ttk
 
 import win32gui
-from capture import capture, chunks
-import engine
+
+from article import paragraphs
+from capture import capture
+from engine import VOICES
+from narration import passages
+from playback import Playback
 
 TITLE = "Pagevoice  |  Local reader"
 PREFS = Path(os.environ["LOCALAPPDATA"]) / "Pagevoice" / "settings.json"
-voices = {**engine.VOICES, "Lessac  /  Fast US": "fast"}
-events = queue.Queue()
-audio = queue.Queue(2)
-playing = threading.Event()
-playing.set()
-generation = 0
-index = 0
+VOICES = {**VOICES, "Lessac  /  Fast US": "fast"}
+RATES = ("0.8", "0.9", "1.0", "1.1", "1.2", "1.35", "1.5")
+BG, SURFACE, INK, MINT, FAINT = "#102526", "#1b3636", "#f2f3ea", "#9ce5c4", "#b0c5bf"
 
 
-def hotkeys():
+def hotkeys(events):
     user = ctypes.windll.user32
     msg = wintypes.MSG()
     for key in "PK":
         if not user.RegisterHotKey(None, ord(key), 0x4003, ord(key)):
-            events.put(("warning", key))
+            events.put(("warning", None, key))
     while user.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
         if msg.message == 0x312:
-            events.put(("shortcut", chr(msg.wParam)))
+            events.put(("shortcut", None, chr(msg.wParam)))
 
 
-def produce():
-    model = None
-    fast = None
-    current = -1
-    while True:
-        if current != generation:
-            current, pos, voice, speed = request
-        if pos >= len(lines) or audio.full():
-            time.sleep(.05)
-            continue
-        try:
-            if fast != (voice == "fast"):
-                model = None
-                fast = voice == "fast"
-                model = engine.fast_engine() if fast else engine.load_engine()
-            if current != generation:
-                continue
-            samples, rate = (engine.fast_speak(model, lines[pos], speed) if fast else
-                             engine.speak(model, lines[pos], voice, speed))
-            if current == generation:
-                audio.put((current, pos, samples, rate))
-            pos += 1
-        except Exception as exc:
-            events.put(("error", current, str(exc)))
-            fast = None
-            pos = len(lines)
-
-
-def play():
-    import sounddevice as sd
-    while True:
-        version, pos, samples, rate = audio.get()
-        if version != generation:
-            continue
-        events.put(("position", version, pos))
-        with sd.OutputStream(samplerate=rate, channels=1, dtype="float32", latency=.08) as stream:
-            for start in range(0, len(samples), 960):
-                while version == generation and not playing.wait(.04):
-                    pass
-                if version != generation:
-                    stream.abort()
-                    break
-                stream.write(samples[start:start+960])
-        if version == generation:
-            events.put(("end", version, pos))
-
-
-def guard(fn):
+def preferences():
     try:
-        fn()
-    except Exception as exc:
-        events.put(("fatal", str(exc)))
-
-
-def restart(offset=0):
-    global index, request, generation
-    index = min(len(lines)-1, max(0, index+offset))
-    request = (generation+1, index, voices[voice.get()], float(speed.get()))
-    generation = request[0]
-    display("Preparing")
-    try:
-        PREFS.parent.mkdir(exist_ok=True)
-        PREFS.write_text(json.dumps([voice.get(), speed.get()]))
-    except OSError:
-        pass
-
-
-def display(state):
-    global status
-    status = state
-    heading.config(text=f"{state if playing.is_set() else 'Paused'}    /    {index+1} of {len(lines)}")
-    passage.config(text=lines[index])
-    progress["value"] = index+1
-
-
-def toggle():
-    if playing.is_set():
-        playing.clear()
-        pause.config(text="Resume")
-    else:
-        playing.set()
-        pause.config(text="Pause")
-    display(status)
-
-
-def stop():
-    root.destroy()
-    os._exit(0)
-
-
-def poll():
-    global index
-    while not events.empty():
-        kind, *args = events.get()
-        if kind == "shortcut":
-            toggle() if args[0] == "P" else stop()
-        elif kind == "warning":
-            hint.config(text=f"Ctrl + Alt + {args[0]} unavailable. Use the buttons.")
-        elif kind == "fatal":
-            messagebox.showerror("Playback failed", args[0])
-            stop()
-        elif args[0] == generation:
-            if kind == "error":
-                display("Voice failed")
-                messagebox.showerror("Try another voice", args[1])
-            elif kind == "position":
-                index = args[1]
-                display("Reading")
-            elif kind == "end":
-                if args[1] == len(lines)-1:
-                    stop()
-                index = args[1]+1
-                display("Preparing")
-    root.after(60, poll)
-
-
-def player():
-    global root, heading, passage, progress, voice, speed, pause, hint
-    root = tk.Tk()
-    root.title(TITLE)
-    root.protocol("WM_DELETE_WINDOW", stop)
-    root.resizable(False, False)
-    bg = "#102827"
-    root.configure(bg=bg, padx=22, pady=17)
-    root.geometry(f"+{max(0, root.winfo_screenwidth()-510)}+70")
-
-    def label(size, color, **kwargs):
-        widget = tk.Label(root, bg=bg, fg=color, font=("Segoe UI", size),
-                          justify="left", anchor="w", **kwargs)
-        widget.pack(fill="x")
-        return widget
-
-    heading = label(11, "#80e2bf")
-    passage = label(13, "#f9f7e9", wraplength=422, height=6)
-    progress = ttk.Progressbar(root, maximum=len(lines), length=425)
-    progress.pack(fill="x", pady=10)
-    row = tk.Frame(root, bg=bg)
-    row.pack(fill="x", pady=5)
-    try:
-        name, pace = json.loads(PREFS.read_text())
+        name, speed = json.loads(PREFS.read_text())
     except (OSError, ValueError, TypeError):
-        name, pace = "", ""
-    rates = ("0.8", "0.9", "1.0", "1.1", "1.2", "1.35", "1.5")
-    for title, values, initial, width in [("Voice", list(voices), name, 20),
-                                           ("Speed", rates, pace, 6)]:
-        tk.Label(row, text=title, bg=bg, fg="white").pack(side="left", padx=5)
-        box = ttk.Combobox(row, values=values, state="readonly", width=width)
-        box.set(initial if initial in values else ("1.0" if title == "Speed" else values[0]))
-        box.pack(side="left", expand=True)
-        box.bind("<<ComboboxSelected>>", lambda e: restart())
-        if title == "Voice":
-            voice = box
-        else:
-            speed = box
-    buttons = tk.Frame(root, bg=bg)
-    buttons.pack(fill="x", pady=12)
-    for title, action in [("Back", lambda: restart(-1)), ("Pause", toggle),
-                          ("Next", lambda: restart(1)), ("Stop", stop)]:
-        button = tk.Button(buttons, text=title, command=action, relief="flat",
-                           bg="#86ecc5" if title=="Pause" else "#254544",
-                           fg=bg if title=="Pause" else "white", width=9,
-                           font=("Segoe UI", 11), pady=5)
-        button.pack(side="left", expand=True, padx=3)
-        if title == "Pause":
-            pause = button
-    hint = label(10, "#b1c8c4", text="Ctrl + Alt + P   Pause / resume       Ctrl + Alt + K   Stop")
-    restart()
-    for fn in (hotkeys, produce, play):
-        threading.Thread(target=guard, args=(fn,), daemon=True).start()
-    poll()
-    root.mainloop()
+        name, speed = "", ""
+    return (name if name in VOICES else next(iter(VOICES)), speed if speed in RATES else "1.0")
+
+
+class Player:
+    def __init__(self, lines, selection=False):
+        self.audio = Playback(lines)
+        self.lines = lines
+        self.index = 0
+        self.state = "Preparing"
+        self.root = root = tk.Tk()
+        root.title(TITLE)
+        root.protocol("WM_DELETE_WINDOW", self.stop)
+        root.configure(bg=BG, padx=20, pady=16)
+        width = min(530, root.winfo_screenwidth() - 40)
+        height = min(585, root.winfo_screenheight() - 140)
+        root.geometry(f"{width}x{height}+{root.winfo_screenwidth()-width-30}+50")
+        root.minsize(440, 380)
+        root.bind("<Escape>", lambda e: self.stop())
+
+        top = self.row()
+        self.label(top, "SELECTION" if selection else "ARTICLE", MINT).pack(side="left")
+        self.status = self.label(top, "", INK)
+        self.status.pack(side="right")
+        self.progress = ttk.Progressbar(root, maximum=len(lines))
+        self.progress.pack(fill="x", pady=(9, 13))
+
+        self.sections = [
+            i for i, line in enumerate(lines) if i == 0 or line.section != lines[i - 1].section
+        ]
+        if len(self.sections) > 1:
+            self.menu = ttk.Combobox(
+                root,
+                state="readonly",
+                font=("Segoe UI", 11),
+                values=[lines[i].section or "Introduction" for i in self.sections],
+            )
+            self.menu.pack(fill="x", pady=(0, 9))
+            self.menu.bind(
+                "<<ComboboxSelected>>", lambda e: self.seek(self.sections[self.menu.current()])
+            )
+            self.menu.bind("<MouseWheel>", lambda e: "break")
+
+        self.hint = self.label(root, "Ctrl + Alt + P   Pause / resume       Ctrl + Alt + K   Stop")
+        self.hint.pack(side="bottom", pady=(10, 0))
+        self.controls()
+        self.label(root, "Click a passage to play from there.").pack(side="bottom", pady=(6, 0))
+        self.transcript()
+        self.seek(0)
+        threading.Thread(target=hotkeys, args=(self.audio.events,), daemon=True).start()
+        self.audio.start()
+        self.poll()
+
+    def row(self, side="top", pady=0):
+        frame = tk.Frame(self.root, bg=BG)
+        frame.pack(fill="x", side=side, pady=pady)
+        return frame
+
+    def label(self, parent, text, fg=FAINT):
+        return tk.Label(parent, text=text, bg=BG, fg=fg, font=("Segoe UI", 10))
+
+    def controls(self):
+        buttons = self.row("bottom")
+        actions = [
+            ("Back", lambda: self.seek(self.index - 1)),
+            ("Pause", self.toggle),
+            ("Next", lambda: self.seek(self.index + 1)),
+            ("Stop", self.stop),
+        ]
+        for title, action in actions:
+            primary = title == "Pause"
+            button = tk.Button(
+                buttons,
+                text=title,
+                command=action,
+                relief="flat",
+                cursor="hand2",
+                bg=MINT if primary else SURFACE,
+                fg=BG if primary else INK,
+                width=7,
+                font=("Segoe UI", 11),
+                pady=4,
+            )
+            button.pack(side="left", expand=True, fill="x", padx=2)
+            if primary:
+                self.pause = button
+        row = self.row("bottom", 12)
+        name, speed = preferences()
+        self.voice, self.speed = tk.StringVar(value=name), tk.StringVar(value=speed)
+        for label, choices, variable, width in [
+            ("Voice", list(VOICES), self.voice, 18),
+            ("Speed", RATES, self.speed, 6),
+        ]:
+            self.label(row, label).pack(side="left", padx=4)
+            box = ttk.Combobox(
+                row,
+                values=choices,
+                textvariable=variable,
+                state="readonly",
+                font=("Segoe UI", 10),
+                width=width,
+            )
+            box.pack(side="left", expand=True, fill="x")
+            box.bind("<<ComboboxSelected>>", self.change_voice)
+            box.bind("<MouseWheel>", lambda e: "break")
+
+    def transcript(self):
+        panel = tk.Frame(self.root, bg=SURFACE)
+        panel.pack(fill="both", expand=True)
+        scroll = ttk.Scrollbar(panel)
+        scroll.pack(side="right", fill="y")
+        self.text = text = tk.Text(
+            panel,
+            bg=SURFACE,
+            fg=FAINT,
+            wrap="word",
+            relief="flat",
+            font=("Segoe UI", 12),
+            height=4,
+            width=10,
+            padx=12,
+            pady=10,
+            spacing2=3,
+            spacing3=8,
+            cursor="hand2",
+            yscrollcommand=scroll.set,
+        )
+        scroll.config(command=text.yview)
+        text.pack(fill="both", expand=True)
+        for line in self.lines:
+            text.insert("end", line.text + "\n")
+        text.tag_configure("active", background="#30594e", foreground=INK)
+        text.config(state="disabled")
+        text.bind("<Button-1>", self.jump)
+
+    def jump(self, event):
+        row = int(self.text.index(f"@{event.x},{event.y}").split(".")[0])
+        if row <= len(self.lines):
+            self.audio.paused = False
+            self.pause.config(text="Pause")
+            self.seek(row - 1)
+        return "break"
+
+    def seek(self, index):
+        index = max(0, min(index, len(self.lines) - 1))
+        self.audio.seek(index, VOICES[self.voice.get()], float(self.speed.get()))
+        self.display(index, "Preparing")
+
+    def change_voice(self, event):
+        self.seek(self.index)
+        try:
+            PREFS.parent.mkdir(exist_ok=True)
+            PREFS.write_text(json.dumps([self.voice.get(), self.speed.get()]))
+        except OSError:
+            pass
+
+    def display(self, index, state):
+        self.index, self.state = index, state
+        status = "Paused" if self.audio.paused else state
+        self.status.config(text=f"{status}    /    {index+1} of {len(self.lines)}")
+        self.progress["value"] = index + 1
+        row = index + 1
+        self.text.tag_remove("active", "1.0", "end")
+        self.text.tag_add("active", f"{row}.0", f"{row}.end")
+        self.text.see(f"{row}.end")
+        self.text.see(f"{row}.0")
+        if len(self.sections) > 1:
+            self.menu.current(sum(i <= index for i in self.sections) - 1)
+
+    def toggle(self):
+        self.audio.paused = not self.audio.paused
+        self.pause.config(text="Resume" if self.audio.paused else "Pause")
+        self.display(self.index, self.state)
+
+    def stop(self):
+        self.root.destroy()
+        os._exit(0)
+
+    def poll(self):
+        while not self.audio.events.empty():
+            kind, reading, data = self.audio.events.get()
+            if reading is not None and reading is not self.audio.current:
+                continue
+            if kind == "shortcut":
+                self.toggle() if data == "P" else self.stop()
+            elif kind == "warning":
+                self.hint.config(text=f"Ctrl + Alt + {data} unavailable. Use the buttons.")
+            elif kind == "fatal":
+                messagebox.showerror("Playback failed", data)
+                self.stop()
+            elif kind == "error":
+                self.display(data[0], "Voice failed")
+                messagebox.showerror("Try another voice or passage", data[1])
+            elif kind == "position":
+                self.display(data, "Reading")
+            elif kind == "end":
+                if data == len(self.lines) - 1:
+                    self.stop()
+                self.display(data + 1, "Preparing")
+        self.root.after(50, self.poll)
+
+
+def main():
+    selection = "--page" not in sys.argv
+    expected = int(sys.argv[2]) if len(sys.argv) > 2 else None
+    text, html = capture(not selection, expected)
+    lines = list(passages(paragraphs(html, text, selection=selection)))
+    if not lines:
+        raise RuntimeError("No article text found. Highlight a passage and press Ctrl+Alt+R.")
+    old = win32gui.FindWindow("TkTopLevel", TITLE)
+    if old:
+        win32gui.PostMessage(old, 0x10, 0, 0)
+        time.sleep(0.2)
+    Player(lines, selection).root.mainloop()
 
 
 if __name__ == "__main__":
     try:
-        lines = list(chunks(capture("--page" in sys.argv, int(sys.argv[2]) if len(sys.argv)>2 else None)))
-        if not lines:
-            raise RuntimeError("Select some English text first.")
-        old = win32gui.FindWindow("TkTopLevel", TITLE)
-        if old:
-            win32gui.PostMessage(old, 0x10, 0, 0)
-            time.sleep(.2)
-        player()
+        main()
     except Exception as error:
         messagebox.showerror("Pagevoice", str(error))
-
