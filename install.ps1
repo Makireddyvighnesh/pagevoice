@@ -24,4 +24,12 @@ Save-VoiceFile 'lessac.onnx.json' "$piper.onnx.json" 'EFE19C417BED055F2D69908248
 $amy = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/amy/medium/en_US-amy-medium'
 Save-VoiceFile 'amy.onnx' "$amy.onnx" 'CF9CCDEC59F05ADEE47173F6FB4D89E8B0C5F30C178748D2572FE4EFD1D2724C'
 Save-VoiceFile 'amy.onnx.json' "$amy.onnx.json" '27490C2197E3E7B566B051FC0B1DAE21200E72B44C209731419EFFDBBE0789E5'
+$super = 'https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/resolve/cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4'
+New-Item -ItemType Directory -Force models/supertonic | Out-Null
+Save-VoiceFile 'supertonic/duration_predictor.int8.onnx' "$super/duration_predictor.int8.onnx" 'C3EB91414D5FF8A7A239B7FE9E34E7E2BF8A8140D8375FFB14718B1C639325DB'
+Save-VoiceFile 'supertonic/text_encoder.int8.onnx' "$super/text_encoder.int8.onnx" 'C7BEFD5EA8C3119769E8A6C1486C4EDC6A3BC8365C67621C881BBB774B9902FF'
+Save-VoiceFile 'supertonic/unicode_indexer.bin' "$super/unicode_indexer.bin" '8402CA48E5189A8950138580B0FFF64DB6F072F24AC07CD54BA8B2FBB9883B30'
+Save-VoiceFile 'supertonic/vector_estimator.int8.onnx' "$super/vector_estimator.int8.onnx" '20CD86FA5C6EFFEDFDA0E7CFFE5B0569CA401C440A0C3A1D72BF39286C0DB3FD'
+Save-VoiceFile 'supertonic/vocoder.int8.onnx' "$super/vocoder.int8.onnx" 'E923D60F53F95EB1CE235F1DC33EC56D9C057823C96FA6F8ACF98F32B0DA6152'
+Save-VoiceFile 'supertonic/voice.bin' "$super/voice.bin" '67D5209B0EE8CE6C74105FFBE12FE6A7628AEA3B4BA2FCB308A4A67938A93CE8'
 & "$PSScriptRoot\shortcuts.ps1"

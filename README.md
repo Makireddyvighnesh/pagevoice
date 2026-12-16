@@ -9,7 +9,7 @@ An offline English reader for Windows. Click inside an article, then press **Ctr
 | Ctrl + Alt + P | Pause or resume during playback |
 | Ctrl + Alt + K | Stop and unload the reader |
 
-**Click any passage in the player to start there.** The current passage is highlighted. Use the section menu to jump between headings, or Back and Next to move one passage. Changing speed or voice restarts the current passage. A new reading replaces the previous one. The player closes at the end.
+**Click any passage in the player to start there.** The current passage is highlighted. Use Replay to hear it again, the section menu to jump between headings, or Back and Next to move one passage. Changing speed or voice restarts the current passage. A new reading replaces the previous one. The player closes at the end.
 
 Article mode looks for the body of the post. It skips navigation, side notes, figures, captions, tables, code blocks and trailing references. Section headings appear in the menu without interrupting speech. Technical terms, symbols and numbers are expanded for speech while the transcript keeps the original notation. Complex equations can still sound awkward.
 
@@ -31,7 +31,9 @@ Search for Pagevoice in Start and open it. Hover over its information icon in th
 
 ### Voices
 
-[Amy](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/amy/medium) is the default US English voice. It runs locally with Piper. Run the installer again after updating an older checkout to download Amy. Previous choices remain available, including [Lessac](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium) and the [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) voices. Narrator and Story are Kokoro blends. Try Emma or George for British English. Voice preferences live in %LOCALAPPDATA%\Pagevoice\settings.json.
+New installs start with **F5 / British**. **F1 / American** and **M2 / American** share the same [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) model. Pagevoice uses the [quantized ONNX export](https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11) locally. When you begin a reading with these voices, short sentences in the same paragraph can share a passage so the model hears a question and its follow-up together. The transcript keeps decimal notation while the voice receives the digits after the point as words.
+
+After updating an older checkout, rerun the installer to download the new weights and choose a voice in the player. Existing preferences are saved in %LOCALAPPDATA%\Pagevoice\settings.json. For lower memory usage choose Piper [Amy](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/amy/medium) or [Lessac](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium). The [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) voices, including Narrator and Story, remain available.
 
 The reader loads one voice model on demand, uses three CPU threads for inference and buffers at most two upcoming passages. Audio output warms up while the model loads. Paragraphs have a longer pause than sentences. Selection mode joins wrapped prose and removes duplicated math renderings when it can identify them.
 

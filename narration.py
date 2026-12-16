@@ -63,6 +63,26 @@ def passages(paragraphs):
             yield Passage(part, paragraph.section, i == len(parts) - 1)
 
 
+def group_phrases(lines):
+    """Let the voice hear a short sentence and its follow-up in the same call."""
+    pending = None
+    for line in lines:
+        if pending is not None:
+            joined = pending.text + " " + line.text
+            if (
+                pending.section == line.section
+                and not pending.paragraph_end
+                and len(joined) <= 160
+                and len(pending.text) <= 95
+            ):
+                pending = Passage(joined, line.section, line.paragraph_end)
+                continue
+            yield pending
+        pending = line
+    if pending is not None:
+        yield pending
+
+
 def spoken_text(text):
     text = re.sub(
         r"https?://[^\s]+", lambda m: "link" + (m[0][-1] if m[0][-1] in ".!?,;" else ""), text

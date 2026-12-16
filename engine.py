@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import supertonic
+
 MODELS = Path(__file__).resolve().parent / "models"
 PIPER_MODELS = {"fast": "lessac", "amy": "amy"}
 BLENDS = {
@@ -7,6 +9,10 @@ BLENDS = {
     "story": {"am_michael": 0.55, "am_fenrir": 0.35, "am_onyx": 0.10},
 }
 VOICES = {
+    "F5  /  British": "super_f5",
+    "F1  /  American": "super_f1",
+    "M2  /  American": "super_m2",
+    "Amy  /  US": "amy",
     "Narrator  /  US": "narrator",
     "Story  /  US": "story",
     "Heart  /  US": "af_heart",
@@ -14,7 +20,34 @@ VOICES = {
     "Michael  /  US": "am_michael",
     "Emma  /  UK": "bf_emma",
     "George  /  UK": "bm_george",
+    "Lessac  /  Fast US": "fast",
 }
+
+
+def backend(voice):
+    if voice in supertonic.STYLES:
+        return "supertonic"
+    return PIPER_MODELS.get(voice, "kokoro")
+
+
+def sample_rate(voice):
+    if voice in supertonic.STYLES:
+        return supertonic.RATE
+    return 22050 if voice in PIPER_MODELS else 24000
+
+
+def load_voice(target):
+    if target == "supertonic":
+        return supertonic.Supertonic(session)
+    return load_engine() if target == "kokoro" else fast_engine(target)
+
+
+def synthesize(model, text, voice, speed):
+    if voice in supertonic.STYLES:
+        return model.speak(text, voice, speed)
+    if voice in PIPER_MODELS:
+        return fast_speak(model, text, speed)
+    return speak(model, text, voice, speed)
 
 
 def session(filename, threads):
@@ -84,6 +117,8 @@ if __name__ == "__main__":
         engine = load_engine(n)
         print(n, "load", time.perf_counter() - start, engine._input_dtypes)
         for voice in VOICES.values():
+            if backend(voice) != "kokoro":
+                continue
             start = time.perf_counter()
             audio, rate = speak(
                 engine,

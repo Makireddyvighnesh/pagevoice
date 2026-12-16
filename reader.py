@@ -15,13 +15,12 @@ import win32gui
 
 from article import paragraphs
 from capture import capture
-from engine import VOICES
-from narration import passages
+from engine import VOICES, backend
+from narration import group_phrases, passages
 from playback import Playback
 
 TITLE = "Pagevoice  |  Local reader"
 PREFS = Path(os.environ["LOCALAPPDATA"]) / "Pagevoice" / "settings.json"
-VOICES = {"Amy  /  US": "amy", **VOICES, "Lessac  /  Fast US": "fast"}
 RATES = ("0.8", "0.9", "1.0", "1.1", "1.2", "1.35", "1.5")
 BG, SURFACE, INK, MINT, FAINT = "#102526", "#1b3636", "#f2f3ea", "#9ce5c4", "#b0c5bf"
 
@@ -47,6 +46,10 @@ def preferences():
 
 class Player:
     def __init__(self, lines, selection=False):
+        # Keep the same clickable passages if the user auditions another voice.
+        name, speed = preferences()
+        if backend(VOICES[name]) == "supertonic":
+            lines = list(group_phrases(lines))
         self.audio = Playback(lines)
         self.lines = lines
         self.index = 0
@@ -86,7 +89,7 @@ class Player:
 
         self.hint = self.label(root, "Ctrl + Alt + P   Pause / resume       Ctrl + Alt + K   Stop")
         self.hint.pack(side="bottom", pady=(10, 0))
-        self.controls()
+        self.controls(name, speed)
         self.label(root, "Click a passage to play from there.").pack(side="bottom", pady=(6, 0))
         self.audio.seek(0, VOICES[self.voice.get()], float(self.speed.get()))
         threading.Thread(target=hotkeys, args=(self.audio.events,), daemon=True).start()
@@ -103,10 +106,11 @@ class Player:
     def label(self, parent, text, fg=FAINT):
         return tk.Label(parent, text=text, bg=BG, fg=fg, font=("Segoe UI", 10))
 
-    def controls(self):
+    def controls(self, name, speed):
         buttons = self.row("bottom")
         actions = [
             ("Back", lambda: self.seek(self.index - 1)),
+            ("Replay", self.replay),
             ("Pause", self.toggle),
             ("Next", lambda: self.seek(self.index + 1)),
             ("Stop", self.stop),
@@ -121,7 +125,7 @@ class Player:
                 cursor="hand2",
                 bg=MINT if primary else SURFACE,
                 fg=BG if primary else INK,
-                width=7,
+                width=6,
                 font=("Segoe UI", 11),
                 pady=4,
             )
@@ -129,7 +133,6 @@ class Player:
             if primary:
                 self.pause = button
         row = self.row("bottom", 12)
-        name, speed = preferences()
         self.voice, self.speed = tk.StringVar(value=name), tk.StringVar(value=speed)
         for label, choices, variable, width in [
             ("Voice", list(VOICES), self.voice, 18),
@@ -180,10 +183,13 @@ class Player:
     def jump(self, event):
         row = int(self.text.index(f"@{event.x},{event.y}").split(".")[0])
         if row <= len(self.lines):
-            self.audio.paused = False
-            self.pause.config(text="Pause")
-            self.seek(row - 1)
+            self.replay(row - 1)
         return "break"
+
+    def replay(self, index=None):
+        self.seek(self.index if index is None else index)
+        if self.audio.paused:
+            self.toggle()
 
     def seek(self, index):
         index = max(0, min(index, len(self.lines) - 1))

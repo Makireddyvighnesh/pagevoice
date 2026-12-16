@@ -20,7 +20,7 @@ class Reading:
     audio: Queue = field(default_factory=lambda: Queue(2))
 
 
-def pace(samples, rate, pause):
+def pace(samples, rate, pause, *, preserve_phrasing=False):
     """Keep soft onsets and releases, replacing only excess boundary silence."""
     import numpy as np
 
@@ -40,10 +40,12 @@ def pace(samples, rate, pause):
     voiced = body[: len(body) // step * step].reshape(-1, step).any(axis=1)
     edges = np.flatnonzero(np.diff(np.r_[True, voiced, True])).reshape(-1, 2)
     parts = []
+    # A pause after a question can be part of an intentional delivery.
+    limit, margin = (90, 30) if preserve_phrasing else (38, 14)
     for start, stop in edges:
-        if stop - start > 38:
-            parts.append(samples[head : first + (start + 14) * step])
-            head = first + (stop - 14) * step
+        if stop - start > limit:
+            parts.append(samples[head : first + (start + margin) * step])
+            head = first + (stop - margin) * step
     parts.append(samples[head:end])
     if silence:
         parts.append(np.zeros(silence, dtype=samples.dtype))
@@ -114,22 +116,23 @@ class Playback:
                 time.sleep(0.04)
                 continue
             try:
-                target = engine.PIPER_MODELS.get(reading.voice, "kokoro")
+                target = engine.backend(reading.voice)
                 if loaded != target:
                     model = None
-                    model = (
-                        engine.load_engine() if target == "kokoro" else engine.fast_engine(target)
-                    )
+                    model = engine.load_voice(target)
                     loaded = target
                 if reading is not self.current or self.paused:
                     continue
                 line = self.lines[pos]
                 text = spoken_text(line.text)
-                if target != "kokoro":
-                    samples, rate = engine.fast_speak(model, text, reading.speed)
-                else:
-                    samples, rate = engine.speak(model, text, reading.voice, reading.speed)
-                reading.audio.put((pos, pace(samples, rate, line.pause / reading.speed), rate))
+                samples, rate = engine.synthesize(model, text, reading.voice, reading.speed)
+                samples = pace(
+                    samples,
+                    rate,
+                    line.pause / reading.speed,
+                    preserve_phrasing=target == "supertonic",
+                )
+                reading.audio.put((pos, samples, rate))
                 del samples
                 pos += 1
             except Exception as exc:
@@ -141,7 +144,7 @@ class Playback:
         import sounddevice as sd
 
         # Prime Bluetooth while ONNX loads, instead of after synthesis.
-        rate = 22050 if self.current.voice in engine.PIPER_MODELS else 24000
+        rate = engine.sample_rate(self.current.voice)
         self.output(sd.OutputStream, rate)
 
     def output(self, stream_factory, initial_rate=None):
