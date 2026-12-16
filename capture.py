@@ -1,3 +1,4 @@
+import ctypes
 import re
 import textwrap
 import time
@@ -49,7 +50,8 @@ def capture(page, expected=None):
     with clipboard():
         if clip.IsClipboardFormatAvailable(clip.CF_HDROP):
             raise RuntimeError("Finish pasting your copied files before reading. Copy some text to continue.")
-        was_empty = not clip.CountClipboardFormats()
+        # pywin32 raises on a valid zero count after sign-in or a clipboard clear.
+        was_empty = ctypes.windll.user32.CountClipboardFormats() == 0
         saved = {}
         for fmt in (TEXT, HTML, clip.RegisterClipboardFormat("Rich Text Format"),
                     clip.CF_DIB, clip.RegisterClipboardFormat("PNG")):

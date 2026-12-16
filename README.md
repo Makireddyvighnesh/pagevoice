@@ -19,7 +19,11 @@ On 64-bit Windows with Python 3.11 (including Tk and the py launcher), clone or 
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 ~~~
 
-Installation downloads dependencies and verifies the model downloads with SHA-256. It builds a small .NET Framework shortcut listener, starts it and adds a per-user Startup shortcut. Only the listener runs at sign-in. It uses RegisterHotKey for two combinations and passes the active window handle to the reader. No browser extension, server or API key is required.
+Installation downloads dependencies and verifies the model downloads with SHA-256. It builds a small .NET Framework shortcut listener, starts it and registers a current-user logon task with standard privileges. If Task Scheduler is unavailable, the installer uses a Startup shortcut. Only the listener runs at sign-in. It uses RegisterHotKey for two combinations and passes the active window handle to the reader. No browser extension, server or API key is required.
+
+### If shortcuts stop responding
+
+Search for Pagevoice in Start and open it. Hover over its information icon in the notification area to check shortcut availability. A busy shortcut retries every five seconds while the other remains usable. Double-click the icon for help.
 
 ### Voices
 
@@ -35,7 +39,7 @@ Speech runs locally. Pagevoice does not save document text or upload it. Windows
 
 ### Remove
 
-Stop playback. End Pagevoice.exe in Task Manager and delete Pagevoice.lnk from shell:startup. Delete the installation folder and optionally %LOCALAPPDATA%\Pagevoice. To restart the listener manually, open Pagevoice.exe.
+Stop playback. Choose Exit Pagevoice from the tray icon. In Task Scheduler remove the Pagevoice task named for your Windows account. Delete Pagevoice.lnk from shell:programs and, if present, shell:startup. Delete the installation folder and optionally %LOCALAPPDATA%\Pagevoice. To restart the listener manually, open Pagevoice.exe.
 
 ### Tests
 
