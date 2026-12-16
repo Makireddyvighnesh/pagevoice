@@ -1,58 +1,106 @@
 ﻿# Pagevoice
 
-An offline English reader for Windows. Click inside an article, then press **Ctrl + Alt + G**. Wait for the player to appear before changing tabs. After capture you can switch tabs, close the article, or minimize the player.
+Listen to English articles, documentation, or highlighted text on Windows. Once the player opens, you can switch tabs or close the page and keep listening.
+
+Speech runs offline on your CPU. You don't need a GPU, browser extension, account, or API key.
+
+**Listen to a 9-second sample** · [F5 British](https://raw.githubusercontent.com/Makireddyvighnesh/pagevoice/main/docs/samples/f5.mp3) · [F1 American](https://raw.githubusercontent.com/Makireddyvighnesh/pagevoice/main/docs/samples/f1.mp3) · [M2 American](https://raw.githubusercontent.com/Makireddyvighnesh/pagevoice/main/docs/samples/m2.mp3)
+
+[Install](#install) · [Shortcuts](#shortcuts) · [Choose a voice](#choose-a-voice) · [Troubleshooting](#troubleshooting) · [Uninstall](#uninstall)
+
+## Install
+
+You'll need **64-bit Windows** and **Python 3.11** with the Python launcher (`py`) and Tk. Setup downloads about **392 MB of model files** plus Python packages. After setup, you can read offline.
+
+1. [Download the ZIP](https://github.com/Makireddyvighnesh/pagevoice/archive/refs/heads/main.zip) and extract it somewhere you'll keep it. The shortcuts point to this folder.
+2. Open the folder containing `install.ps1`. Type `powershell` in File Explorer's address bar and press Enter.
+3. Run the installer in that PowerShell window.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+> **Try it here.** Highlight this paragraph and press **Ctrl + Alt + R**. Release the keys and wait for the player to open. Now switch tabs. You should still hear the rest of this paragraph.
+
+## Shortcuts
 
 | Shortcut | Action |
 | --- | --- |
-| Ctrl + Alt + G | Read the article in the focused page or document |
-| Ctrl + Alt + R | Read only the highlighted text |
-| Ctrl + Alt + P | Pause or resume during playback |
-| Ctrl + Alt + K | Stop and unload the reader |
+| **Ctrl + Alt + G** | Read the article. Click inside the article body first. |
+| **Ctrl + Alt + R** | Read just the text you've highlighted. |
+| **Ctrl + Alt + P** | Pause or resume from any tab. |
+| **Ctrl + Alt + K** | Stop playback and close the player. |
 
-**Click any passage in the player to start there.** The current passage is highlighted. Use Replay to hear it again, the section menu to jump between headings, or Back and Next to move one passage. Changing speed or voice restarts the current passage. A new reading replaces the previous one. The player closes at the end.
+**Article mode** looks for the main text and skips menus, captions, side notes, tables, code blocks, and references when the page structure allows it. Use the section menu to jump to a heading.
 
-Article mode looks for the body of the post. It skips navigation, side notes, figures, captions, tables, code blocks and trailing references. Section headings appear in the menu without interrupting speech. Technical terms, symbols and numbers are expanded for speech while the transcript keeps the original notation. Complex equations can still sound awkward.
+**Selection mode** is useful for a single paragraph, a caption, a code example, or a PDF with selectable text. It also works in desktop apps that support copying text.
 
-For captions, tables, code or a page with unusual markup, highlight the part you want and press **Ctrl + Alt + R**. Selection mode bypasses the article filter. Plain text and PDF copies often lack the structure needed to separate a sidebar from the body.
+Click a passage in the transcript to start there. **Replay** repeats it. **Back** and **Next** move one passage at a time. Starting another reading replaces the current one.
 
-### Install
+## Choose a voice
 
-On 64-bit Windows with Python 3.11 (including Tk and the py launcher), clone or extract the repository to a permanent folder. Run this from that folder in PowerShell.
+Use **Voice** and **Speed** in the player. Changing either restarts the current passage so you can compare settings. Pagevoice remembers both for next time.
 
-~~~powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
-~~~
+| If you want… | Try |
+| --- | --- |
+| British narration | **F5** (default) |
+| American narration | **F1** or **M2** |
+| Lower memory use | **Amy** or **Lessac** |
+| More voice options | **Narrator**, **Story**, **Heart**, **Bella**, **Michael**, **Emma**, or **George** |
 
-Installation downloads dependencies and verifies the model downloads with SHA-256. It builds a small .NET Framework shortcut listener, starts it and registers a current-user logon task with standard privileges. If Task Scheduler is unavailable, the installer uses a Startup shortcut. Only the listener runs at sign-in. It uses RegisterHotKey for two combinations and passes the active window handle to the reader. No browser extension, server or API key is required.
+## Troubleshooting
 
-### If shortcuts stop responding
+| Problem | What to do |
+| --- | --- |
+| Setup can't find `py` | Install Python 3.11 with the Windows launcher and Tk, then reopen PowerShell. |
+| Nothing happens when I press a shortcut | Open **Pagevoice** from Start. Hover over its information icon in the system tray to check which shortcuts are ready. |
+| A shortcut says **busy** | Check for a conflicting shortcut in another app. Pagevoice retries every five seconds. |
+| It reads the address bar, menus, or the wrong paragraph | Click inside the article and retry. For precise control, highlight the passage and press **Ctrl + Alt + R**. |
+| Nothing is copied | Try copying a sentence manually. Some pages block copying. Scanned PDFs need OCR before you can select text. |
+| It asks me to finish pasting files | Paste the files where you want them, then copy some text to replace the file selection on the clipboard. |
+| The player says **Sleeping** | Press **Ctrl + Alt + P** to continue where you paused. |
+| A voice is missing or fails to load | Rerun the [installer](#install) from the project folder. It checks the model files and downloads missing or damaged ones. |
 
-Search for Pagevoice in Start and open it. Hover over its information icon in the notification area to check shortcut availability. A busy shortcut retries every five seconds while the other remains usable. Double-click the icon for help.
+## Privacy and memory
 
-### Voices
+- **Documents stay local.** Pagevoice doesn't save or upload your text. It saves your voice and speed in `%LOCALAPPDATA%\Pagevoice\settings.json`.
+- **Capture uses the clipboard.** Article mode selects all and copies, leaving the page selected. Selection mode copies only the highlight. Pagevoice tries to restore the previous clipboard, but some formats can be lost. Windows clipboard history, sync, and other apps may retain copied text.
+- **Models load on demand.** Only the shortcut listener starts at sign-in. After five minutes paused, Pagevoice unloads the model and keeps your place. Stopping or finishing closes the player and releases the model immediately.
 
-New installs start with **F5 / British**. **F1 / American** and **M2 / American** share the same [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) model. Pagevoice uses the [quantized ONNX export](https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11) locally. When you begin a reading with these voices, short sentences in the same paragraph can share a passage so the model hears a question and its follow-up together. The transcript keeps decimal notation while the voice receives the digits after the point as words.
+## Update
 
-After updating an older checkout, rerun the installer to download the new weights and choose a voice in the player. Existing preferences are saved in %LOCALAPPDATA%\Pagevoice\settings.json. For lower memory usage choose Piper [Amy](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/amy/medium) or [Lessac](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium). The [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) voices, including Narrator and Story, remain available.
+If you downloaded the ZIP, extract the latest version over the same folder. If you cloned the repository, run `git pull --ff-only` there. Then rerun the [install command](#install). Your voice and speed preferences carry over.
 
-The reader loads one voice model on demand, uses three CPU threads for inference and buffers at most two upcoming passages. Audio output warms up while the model loads. Paragraphs have a longer pause than sentences. Selection mode joins wrapped prose and removes duplicated math renderings when it can identify them.
+## Uninstall
 
-After five seconds paused, Pagevoice closes the sound device. After **five minutes paused**, it releases the model and displays Sleeping. Resume continues from the same audio position. The transcript and a small amount of buffered speech remain in memory. Stop or reaching the end closes the player immediately. Playing a long article never triggers the idle timer.
+1. Stop playback. Right-click the Pagevoice tray icon and choose **Exit Pagevoice**.
+2. In **Task Scheduler Library**, delete `Pagevoice-<your Windows username>` if present.
+3. Press **Win + R**, enter `shell:programs`, and delete the Pagevoice shortcut. Check `shell:startup` for a second shortcut and remove it if present.
+4. Delete the Pagevoice installation folder. To remove saved preferences too, delete `%LOCALAPPDATA%\Pagevoice`.
 
-Kokoro weights and voices come from [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0). Models and dependencies retain their own licenses. Running the virtual environment's python.exe with engine.py benchmarks Kokoro and creates short local WAV samples.
+## Development
 
-### Capture and privacy
+<details>
+<summary>Source files, tests, and model credits</summary>
 
-The reader uses Ctrl+A for whole pages, then Ctrl+C, or just Ctrl+C for selections. Click the article body first. Text fields, embedded frames and PDF viewers may only expose their focused content. Copied HTML is filtered for article text when available. Some sites include menus or block copying. Scanned documents need OCR first. Whole-page capture leaves the text selected.
+| Component | Files |
+| --- | --- |
+| Windows shortcuts and sign-in | [Launcher.cs](Launcher.cs), [shortcuts.ps1](shortcuts.ps1) |
+| Clipboard and article extraction | [capture.py](capture.py), [article.py](article.py) |
+| Sentence grouping and pronunciation | [narration.py](narration.py) |
+| Voice models and speech generation | [engine.py](engine.py), [supertonic.py](supertonic.py) |
+| Player, buffering, and idle sleep | [reader.py](reader.py), [playback.py](playback.py) |
 
-Speech runs locally. Pagevoice does not save document text or upload it. Windows clipboard history, sync and other clipboard managers may retain copied text. The reader tries to restore prior text, HTML, RTF and common images. Other formats may be lost. Avoid copying sensitive content. Shortcuts may conflict with other software.
+Run the tests from the project folder after installation.
 
-### Remove
+```powershell
+.\.venv\Scripts\python.exe -m unittest -v
+```
 
-Stop playback. Choose Exit Pagevoice from the tray icon. In Task Scheduler remove the Pagevoice task named for your Windows account. Delete Pagevoice.lnk from shell:programs and, if present, shell:startup. Delete the installation folder and optionally %LOCALAPPDATA%\Pagevoice. To restart the listener manually, open Pagevoice.exe.
+The [installer](install.ps1) verifies model downloads with SHA-256. Models and dependencies retain their respective licenses.
 
-### Code and tests
+- **F5, F1, M2** use [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) via the [quantized ONNX export](https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11).
+- **Amy and Lessac** use Piper's [Amy](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/amy/medium) and [Lessac](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium) models.
+- **The remaining voices** use [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) via [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0). Narrator and Story blend several Kokoro voices.
 
-The Windows helper in `Launcher.cs` starts `reader.py` on demand. `capture.py` handles the clipboard. `article.py` extracts body paragraphs and section labels. `narration.py` splits sentences and normalizes the speech copy. `engine.py` loads the voices. `playback.py` handles buffering, seeking and sound output.
-
-Run .venv\Scripts\python.exe -m unittest -v from the project directory. For a playback check, open a long article, start reading, switch tabs, pause, resume and stop. Repeat with a single highlighted paragraph.
+</details>
